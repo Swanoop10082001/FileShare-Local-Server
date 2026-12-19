@@ -128,3 +128,4 @@ Developed as a lightweight, self-hosted file-sharing solution using Python and w
 ---
 
 **FileShare – Simple file uploads and sharing from your own machine.**
+**Upload Locally. Share Globally. Stay in Control.**
