@@ -222,7 +222,7 @@ Do not use the current implementation as a production internet-facing file-shari
 
 Files are stored in the local uploads directory.
 
-However, when Cloudflare Tunnel is enabled, the server becomes accessible through a public HTTPS endpoint.
+When Cloudflare Tunnel is enabled, the server becomes accessible through a public HTTPS endpoint.
 
 Only share links with authorized recipients and avoid uploading confidential or sensitive information unless appropriate security controls are implemented.
 
