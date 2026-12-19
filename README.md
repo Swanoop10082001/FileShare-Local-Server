@@ -24,7 +24,7 @@ The Python server starts locally and establishes a Cloudflare Tunnel to generate
 
 The browser-based interface provides file selection, drag-and-drop uploads, and file-sharing functionality.
 
-![FileShare Application – Server Console and Web Interface](screenshots/fileshare-demo.webp)
+![FileShare Application – Server Console and Web Interface](Screenshot_1.png)
 
 ## 🛠️ Technology Stack
 
