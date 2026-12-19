@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FileShare — Local File Server</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    background: #f0f2f5;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 20px;
+    color: #333;
+  }
+
+  .logo { margin-bottom: 10px; text-align: center; }
+  .logo h1 { font-size: 2.4rem; font-weight: 800; color: #2c3e50; letter-spacing: -1px; }
+  .logo h1 span { color: #3498db; }
+  .tagline { color: #666; font-size: 0.95rem; margin-bottom: 30px; text-align: center; }
+
+  .card {
+    background: #fff;
+    border-radius: 16px;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.10);
+    padding: 36px 40px;
+    width: 100%;
+    max-width: 600px;
+    margin-bottom: 24px;
+  }
+
+  /* Server status */
+  .server-status {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 16px;
+    border-radius: 10px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-bottom: 12px;
+  }
+  .server-status.ok { background: #edfdf4; color: #1a7a45; border: 1.5px solid #a3e4c1; }
+  .server-status.err { background: #fff3f3; color: #c0392b; border: 1.5px solid #f5b7b1; }
+  .server-status.checking { background: #f4f8ff; color: #3498db; border: 1.5px solid #aed6f1; }
+  .server-status.warn { background: #fff8e6; color: #856404; border: 1.5px solid #f0c040; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+
+  /* Tunnel status */
+  .tunnel-box {
+    display: none;
+    padding: 10px 16px;
+    border-radius: 10px;
+    font-size: 0.83rem;
+    margin-bottom: 16px;
+  }
+  .tunnel-box.ngrok { background: #edfdf4; border: 1.5px solid #a3e4c1; color: #1a7a45; }
+  .tunnel-box.local { background: #fff8e6; border: 1.5px solid #f0c040; color: #856404; }
+  .tunnel-box.show { display: block; }
+  .tunnel-box strong { display: block; margin-bottom: 4px; }
+  .tunnel-box code { font-family: monospace; font-size: 0.82rem; word-break: break-all; }
+
+  /* Drop zone */
+  .drop-zone {
+    border: 2.5px dashed #b0c4d8;
+    border-radius: 12px;
+    background: #f8fbff;
+    padding: 48px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+  }
+  .drop-zone:hover, .drop-zone.drag-over { border-color: #3498db; background: #eaf4fd; }
+  .drop-zone input[type="file"] {
+    position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  }
+  .drop-icon { font-size: 3rem; margin-bottom: 12px; }
+  .drop-text { font-size: 1.1rem; color: #555; margin-bottom: 6px; }
+  .drop-text strong { color: #3498db; }
+  .drop-hint { font-size: 0.82rem; color: #999; }
+
+  /* File preview */
+  .file-preview {
+    display: none; align-items: center; gap: 12px;
+    background: #f4f8fc; border-radius: 10px; padding: 12px 16px; margin-top: 16px;
+  }
+  .file-preview.show { display: flex; }
+  .file-icon { font-size: 2rem; }
+  .file-info { flex: 1; min-width: 0; }
+  .file-name { font-size: 0.95rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .file-size { font-size: 0.8rem; color: #888; margin-top: 2px; }
+  .file-remove { background: none; border: none; font-size: 1.2rem; cursor: pointer; color: #bbb; }
+  .file-remove:hover { color: #e74c3c; }
+
+  /* Upload button */
+  .btn-upload {
+    width: 100%; margin-top: 20px; padding: 14px;
+    background: linear-gradient(135deg, #3498db, #2980b9);
+    color: #fff; border: none; border-radius: 10px;
+    font-size: 1rem; font-weight: 700; cursor: pointer;
+    transition: opacity 0.2s; letter-spacing: 0.3px;
+  }
+  .btn-upload:hover { opacity: 0.92; }
+  .btn-upload:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* Progress */
+  .progress-wrap { display: none; margin-top: 18px; }
+  .progress-wrap.show { display: block; }
+  .progress-label { display: flex; justify-content: space-between; font-size: 0.82rem; color: #666; margin-bottom: 6px; }
+  .progress-bar-bg { height: 10px; background: #e0e8f0; border-radius: 10px; overflow: hidden; }
+  .progress-bar {
+    height: 100%; background: linear-gradient(90deg, #3498db, #27ae60);
+    border-radius: 10px; width: 0%; transition: width 0.3s;
+  }
+
+  /* Result */
+  .result-box { display: none; margin-top: 22px; }
+  .result-box.show { display: block; }
+  .result-label { font-size: 0.85rem; font-weight: 700; color: #27ae60; margin-bottom: 8px; }
+  .result-sublabel { font-size: 0.78rem; color: #888; margin-bottom: 5px; margin-top: 12px; }
+  .url-row { display: flex; gap: 8px; align-items: center; }
+  .url-input {
+    flex: 1; padding: 10px 12px; border: 2px solid #27ae60; border-radius: 8px;
+    font-size: 0.82rem; background: #f4fff8; color: #1a6e3c;
+    font-family: monospace; cursor: text;
+  }
+  .url-input.ai { border-color: #9b59b6; background: #faf4ff; color: #5b2c8d; }
+  .btn-copy {
+    padding: 10px 16px; background: #27ae60; color: #fff; border: none;
+    border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 0.85rem;
+    transition: background 0.2s; white-space: nowrap;
+  }
+  .btn-copy:hover { background: #219a52; }
+  .btn-copy.ai { background: #9b59b6; }
+  .btn-copy.ai:hover { background: #7d3c98; }
+  .btn-copy.copied { background: #2ecc71 !important; }
+
+  .error-msg { color: #e74c3c; font-size: 0.88rem; margin-top: 10px; display: none; }
+  .error-msg.show { display: block; }
+
+  /* AI Tips */
+  .ai-tips { background: #fff9e6; border: 1.5px solid #f0c040; border-radius: 12px; padding: 18px 22px; }
+  .ai-tips h3 { font-size: 0.95rem; color: #856404; margin-bottom: 10px; }
+  .ai-tips .tip { font-size: 0.85rem; color: #5a4700; margin-bottom: 8px; }
+  .ai-tips .tip code {
+    background: #fff3c4; border-radius: 4px; padding: 2px 6px;
+    font-size: 0.82rem; font-family: monospace; color: #6b4c00;
+  }
+  .ai-tips .tip:last-child { margin-bottom: 0; }
+
+  /* How to start */
+  .howto { background: #f0f4ff; border: 1.5px solid #c0cff8; border-radius: 12px; padding: 18px 22px; }
+  .howto h3 { font-size: 0.95rem; color: #2c3e8a; margin-bottom: 10px; }
+  .howto ol { padding-left: 18px; }
+  .howto li { font-size: 0.85rem; color: #2c3e8a; margin-bottom: 8px; }
+  .howto li code {
+    background: #dde7ff; border-radius: 4px; padding: 2px 7px;
+    font-family: monospace; font-size: 0.82rem; color: #1a2a7a;
+  }
+
+  /* History */
+  .history-section { width: 100%; max-width: 600px; }
+  .history-section h3 { font-size: 0.9rem; font-weight: 700; color: #666; margin-bottom: 10px; }
+  .history-list { display: flex; flex-direction: column; gap: 8px; }
+  .history-item {
+    background: #fff; border-radius: 10px; padding: 10px 14px;
+    display: flex; align-items: center; gap: 10px;
+    box-shadow: 0 1px 6px rgba(0,0,0,0.07); font-size: 0.85rem;
+  }
+  .history-item .h-name { flex: 1; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #333; }
+  .history-item .h-url { font-family: monospace; color: #3498db; font-size: 0.78rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
+  .history-item .h-copy { background: none; border: 1.5px solid #3498db; border-radius: 6px; padding: 3px 8px; font-size: 0.75rem; color: #3498db; cursor: pointer; }
+  .history-item .h-copy:hover { background: #3498db; color: #fff; }
+  .history-item .h-ai { background: none; border: 1.5px solid #9b59b6; border-radius: 6px; padding: 3px 8px; font-size: 0.75rem; color: #9b59b6; cursor: pointer; }
+  .history-item .h-ai:hover { background: #9b59b6; color: #fff; }
+  .history-item .h-del { background: none; border: 1.5px solid #e74c3c; border-radius: 6px; padding: 3px 8px; font-size: 0.75rem; color: #e74c3c; cursor: pointer; }
+  .history-item .h-del:hover { background: #e74c3c; color: #fff; }
+
+  footer { margin-top: 32px; color: #aaa; font-size: 0.8rem; text-align: center; }
+</style>
+</head>
+<body>
+
+<div class="logo"><h1>File<span>Share</span> 📦</h1></div>
+<p class="tagline">Files stay on YOUR machine — no external servers</p>
+
+<!-- How to start -->
+<div class="card howto">
+  <h3>🚀 How to use</h3>
+  <ol>
+    <li>Open Command Prompt in <code>Same folder you paste it\</code> and run: <code>python server.py</code></li>
+    <li>Open <code>http://localhost:8765</code> in your browser (not this file directly)</li>
+    <li>Keep the Command Prompt window open while uploading</li>
+  </ol>
+</div>
+
+<div class="card">
+
+  <!-- Server status -->
+  <div class="server-status checking" id="serverStatus">
+    <div class="dot"></div>
+    <span id="statusText">Checking local server…</span>
+  </div>
+
+  <!-- Tunnel status -->
+  <div class="tunnel-box" id="tunnelBox">
+    <strong id="tunnelLabel"></strong>
+    <code id="tunnelUrl"></code>
+  </div>
+
+  <!-- Drop zone -->
+  <div class="drop-zone" id="dropZone">
+    <input type="file" id="fileInput" accept="*/*">
+    <div class="drop-icon">📂</div>
+    <div class="drop-text">Drop file here or <strong>click to browse</strong></div>
+    <div class="drop-hint">PDF, DOCX, TXT, XLSX, CSV, PNG, JPG — any size</div>
+  </div>
+
+  <!-- File preview -->
+  <div class="file-preview" id="filePreview">
+    <div class="file-icon" id="fileIcon">📄</div>
+    <div class="file-info">
+      <div class="file-name" id="fileName">—</div>
+      <div class="file-size" id="fileSize">—</div>
+    </div>
+    <button class="file-remove" id="removeFile" title="Remove">✕</button>
+  </div>
+
+  <button class="btn-upload" id="uploadBtn" disabled>⬆ Upload File</button>
+
+  <div class="error-msg" id="errorMsg"></div>
+
+  <!-- Progress -->
+  <div class="progress-wrap" id="progressWrap">
+    <div class="progress-label">
+      <span id="progressLabel">Uploading…</span>
+      <span id="progressPct">0%</span>
+    </div>
+    <div class="progress-bar-bg">
+      <div class="progress-bar" id="progressBar"></div>
+    </div>
+  </div>
+
+  <!-- Result -->
+  <div class="result-box" id="resultBox">
+    <div class="result-label">✅ Upload complete!</div>
+    <div class="result-sublabel">🔗 Share link (humans — will ask password):</div>
+    <div class="url-row">
+      <input class="url-input" id="resultUrl" readonly type="text" value="">
+      <button class="btn-copy" id="copyBtn">Copy</button>
+    </div>
+    <div class="result-sublabel">🤖 AI link (paste this in Claude / ChatGPT):</div>
+    <div class="url-row">
+      <input class="url-input ai" id="resultAiUrl" readonly type="text" value="">
+      <button class="btn-copy ai" id="copyAiBtn">Copy</button>
+    </div>
+  </div>
+
+</div>
+
+<!-- AI Tips -->
+<div class="card ai-tips">
+  <h3>🤖 How to use this link with AI tools</h3>
+  <div class="tip"><strong>Claude:</strong> Paste the link in your message — Claude can read PDFs directly from URLs. Try: <code>Analyze this document: [your-link]</code></div>
+  <div class="tip"><strong>ChatGPT / GPT-4:</strong> Use <code>Read and summarize: [your-link]</code> — works best with public text/PDF links.</div>
+  <div class="tip"><strong>Security:</strong> Every link contains a unique secret token. Without the exact link, nobody can access the file — even if they know your Cloudflare URL.</div>
+  <div class="tip"><strong>Note:</strong> Links work only while <code>server.py</code> is running. Stop the server and all links become dead instantly.</div>
+</div>
+
+<!-- History -->
+<div class="history-section" id="historySection" style="display:none">
+  <h3>📋 Recent uploads (this session)</h3>
+  <div class="history-list" id="historyList"></div>
+</div>
+
+<footer>All files saved locally to: Same folder you paste it\uploads\ — nothing leaves your machine.</footer>
+
+<script>
+  const SERVER = 'http://localhost:8765';
+
+  const fileInput = document.getElementById('fileInput');
+  const dropZone = document.getElementById('dropZone');
+  const filePreview = document.getElementById('filePreview');
+  const fileIcon = document.getElementById('fileIcon');
+  const fileName = document.getElementById('fileName');
+  const fileSize = document.getElementById('fileSize');
+  const removeFile = document.getElementById('removeFile');
+  const uploadBtn = document.getElementById('uploadBtn');
+  const progressWrap = document.getElementById('progressWrap');
+  const progressBar = document.getElementById('progressBar');
+  const progressPct = document.getElementById('progressPct');
+  const progressLabel = document.getElementById('progressLabel');
+  const resultBox    = document.getElementById('resultBox');
+  const resultUrl    = document.getElementById('resultUrl');
+  const resultAiUrl  = document.getElementById('resultAiUrl');
+  const copyBtn      = document.getElementById('copyBtn');
+  const copyAiBtn    = document.getElementById('copyAiBtn');
+  const errorMsg     = document.getElementById('errorMsg');
+  const historySection = document.getElementById('historySection');
+  const historyList = document.getElementById('historyList');
+  const serverStatus = document.getElementById('serverStatus');
+  const statusText = document.getElementById('statusText');
+  const tunnelBox = document.getElementById('tunnelBox');
+  const tunnelLabel = document.getElementById('tunnelLabel');
+  const tunnelUrlEl = document.getElementById('tunnelUrl');
+
+  let selectedFile = null;
+  let serverOnline = false;
+  let configData = null;
+  const history = [];
+
+  async function checkServer() {
+    try {
+      await fetch(SERVER + '/ping', { signal: AbortSignal.timeout(2000) });
+      setServerOnline(true);
+      // Fetch config to show tunnel info
+      try {
+        const r = await fetch(SERVER + '/config');
+        configData = await r.json();
+        showTunnelStatus(configData);
+      } catch {}
+    } catch {
+      setServerOnline(false);
+      tunnelBox.classList.remove('show');
+    }
+  }
+
+  function showTunnelStatus(cfg) {
+    tunnelBox.classList.add('show');
+    if (cfg.is_cloudflare) {
+      tunnelBox.className = 'tunnel-box ngrok show';
+      tunnelLabel.textContent = '☁️ Cloudflare tunnel active — AI can reach your files. Each link has a secret token.';
+      tunnelUrlEl.textContent = cfg.public_url;
+    } else {
+      tunnelBox.className = 'tunnel-box local show';
+      tunnelLabel.textContent = '⚠️ Local network only — AI on internet cannot reach this. Restart server.py to retry tunnel.';
+      tunnelUrlEl.textContent = cfg.public_url;
+    }
+  }
+
+  function setServerOnline(online) {
+    serverOnline = online;
+    serverStatus.className = 'server-status ' + (online ? 'ok' : 'err');
+    statusText.textContent = online
+      ? '✓ Local server is running'
+      : '✗ Server not found — run: python server.py';
+    uploadBtn.disabled = !online || !selectedFile;
+  }
+
+  checkServer();
+  setInterval(checkServer, 5000);
+
+  // Icon by extension
+  function getIcon(name) {
+    const ext = (name.split('.').pop() || '').toLowerCase();
+    const map = { pdf:'📕', doc:'📝', docx:'📝', xls:'📊', xlsx:'📊', csv:'📊', txt:'📄', ppt:'📋', pptx:'📋', png:'🖼️', jpg:'🖼️', jpeg:'🖼️', gif:'🖼️', zip:'🗜️', mp4:'🎬', mp3:'🎵' };
+    return map[ext] || '📎';
+  }
+
+  function formatSize(bytes) {
+    if (bytes < 1024) return bytes + ' B';
+    if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+    return (bytes / 1048576).toFixed(2) + ' MB';
+  }
+
+  function setFile(file) {
+    selectedFile = file;
+    fileIcon.textContent = getIcon(file.name);
+    fileName.textContent = file.name;
+    fileSize.textContent = formatSize(file.size);
+    filePreview.classList.add('show');
+    uploadBtn.disabled = !serverOnline;
+    resultBox.classList.remove('show');
+    progressWrap.classList.remove('show');
+    errorMsg.classList.remove('show');
+  }
+
+  fileInput.addEventListener('change', () => { if (fileInput.files[0]) setFile(fileInput.files[0]); });
+
+  removeFile.addEventListener('click', () => {
+    selectedFile = null;
+    fileInput.value = '';
+    filePreview.classList.remove('show');
+    uploadBtn.disabled = true;
+    resultBox.classList.remove('show');
+    progressWrap.classList.remove('show');
+    errorMsg.classList.remove('show');
+  });
+
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('drag-over');
+    if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]);
+  });
+
+  uploadBtn.addEventListener('click', doUpload);
+
+  function showProgress(pct, label) {
+    progressWrap.classList.add('show');
+    progressBar.style.width = pct + '%';
+    progressPct.textContent = pct + '%';
+    if (label) progressLabel.textContent = label;
+  }
+
+  function showError(msg) {
+    errorMsg.textContent = '⚠️ ' + msg;
+    errorMsg.classList.add('show');
+  }
+
+  async function doUpload() {
+    if (!selectedFile || !serverOnline) return;
+    errorMsg.classList.remove('show');
+    resultBox.classList.remove('show');
+    uploadBtn.disabled = true;
+    showProgress(5, 'Uploading…');
+
+    const form = new FormData();
+    form.append('file', selectedFile);
+
+    try {
+      const data = await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', SERVER + '/upload');
+
+        xhr.upload.onprogress = e => {
+          if (e.lengthComputable) showProgress(Math.round((e.loaded / e.total) * 90), 'Uploading...');
+        };
+
+        xhr.onload = () => {
+          if (xhr.status === 200) {
+            try { resolve(JSON.parse(xhr.responseText)); }
+            catch { reject(new Error('Bad response from server')); }
+          } else {
+            reject(new Error('Server error: HTTP ' + xhr.status));
+          }
+        };
+
+        xhr.onerror = () => reject(new Error('Cannot reach local server. Is server.py running?'));
+        xhr.send(form);
+      });
+
+      showProgress(100, 'Done!');
+      resultUrl.value   = data.url;
+      resultAiUrl.value = data.ai_url;
+      resultBox.classList.add('show');
+      addHistory(data.filename, data.url, data.ai_url);
+    } catch (err) {
+      progressWrap.classList.remove('show');
+      showError(err.message);
+    } finally {
+      uploadBtn.disabled = false;
+    }
+  }
+
+  function setupCopyBtn(btn, inputEl, label) {
+    btn.addEventListener('click', () => {
+      navigator.clipboard.writeText(inputEl.value).then(() => {
+        btn.textContent = 'Copied!';
+        btn.classList.add('copied');
+        setTimeout(() => { btn.textContent = label; btn.classList.remove('copied'); }, 2000);
+      });
+    });
+    inputEl.addEventListener('click', () => inputEl.select());
+  }
+  setupCopyBtn(copyBtn, resultUrl, 'Copy');
+  setupCopyBtn(copyAiBtn, resultAiUrl, 'Copy');
+
+  function addHistory(name, url, aiUrl) {
+    history.unshift({ name, url, aiUrl });
+    historySection.style.display = 'block';
+    renderHistory();
+  }
+
+  function renderHistory() {
+    historyList.innerHTML = history.slice(0, 8).map((h, i) => `
+      <div class="history-item" id="hi-${i}">
+        <span>${getIcon(h.name)}</span>
+        <span class="h-name" title="${h.name}">${h.name}</span>
+        <a class="h-url" href="${h.url}" target="_blank" title="${h.url}">${h.url.replace(/\?.*/, '')}</a>
+        <button class="h-copy" onclick="copyUrl('${h.url}', this, 'Copy')">Copy</button>
+        <button class="h-ai" onclick="copyUrl('${h.aiUrl}', this, 'AI')">AI Link</button>
+        <button class="h-del" onclick="deleteFile('${h.name}', '${h.aiUrl}', ${i})">🗑</button>
+      </div>
+    `).join('');
+  }
+
+  function copyUrl(url, btn, label) {
+    navigator.clipboard.writeText(url).then(() => {
+      btn.textContent = 'Copied!';
+      setTimeout(() => btn.textContent = label, 1800);
+    });
+  }
+
+  async function deleteFile(filename, aiUrl, idx) {
+    if (!confirm(`Delete "${filename}" from your machine?`)) return;
+    // Extract password from AI URL
+    const match = aiUrl.match(/[?&]pass=([^&]+)/);
+    const password = match ? decodeURIComponent(match[1]) : '';
+    try {
+      const r = await fetch(SERVER + '/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ filename, password })
+      });
+      if (r.ok) {
+        history.splice(idx, 1);
+        if (history.length === 0) historySection.style.display = 'none';
+        else renderHistory();
+      } else {
+        alert('Delete failed: ' + await r.text());
+      }
+    } catch (e) {
+      alert('Delete error: ' + e.message);
+    }
+  }
+</script>
+</body>
+</html>
